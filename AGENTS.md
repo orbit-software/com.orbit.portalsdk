@@ -1,7 +1,7 @@
 # com.orbit.portalsdk — AGENTS.md
 
 ## Purpose
-Unity UPM package ("Portal SDK for Unity", `package.json` version `1.7.0`, min Unity `2021.0`) wrapping the Orbit
+Unity UPM package ("Portal SDK for Unity", `package.json` version `1.7.1`, min Unity `2021.0`) wrapping the Orbit
 Portal JS SDK for **WebGL builds**. C# lives in `Runtime/Plugins/SDK/` (asmdef `com.orbit.portalsdk`, root
 namespace `Orbit`). Outside `UNITY_WEBGL && !UNITY_EDITOR` every native call is a stub (returns `null`/`true`/no-op),
 so the API compiles and runs in the Editor without the JS SDK.
@@ -40,6 +40,13 @@ property name contains a Cyrillic "с"), `InvoiceResponse{invoice_link}`, `Achie
 ## JS bridge (`Runtime/Plugins/SDK/portalsdk.jslib`)
 - Emscripten library merged via `mergeInto(LibraryManager.library, LIB)`; functions map 1:1 to the C# externs.
   Strings go through `UTF8ToString`/`stringToUTF8` + `_malloc`; callbacks via `dynCall_vi`.
+- Every call that takes a callback is answered once, in call order per method, through `$PortalBridge.answerInOrder`
+  (the request leaves at once, only the answers wait their turn), and a failed call is answered too: `null` for
+  config/profile/shop reads (so `GetProfile()` returns `null`), `null` → `0` for balances, `false` for ads, `""`
+  for `GetValueAsync`, `{ "status": "error" }` for a purchase. `Internal.cs` keeps a queue of the waiting calls of
+  each method (`Pending<T>`) and answers the oldest, so overlapping calls each get their own answer and none waits
+  forever. `node --test "Tests~/bridge.test.mjs"` runs the jslib against a stubbed page and checks it
+  (`Tests~` is ignored by Unity and ships nowhere).
 - It calls the browser global **`window.PortalSDK`** for almost everything (`gameReady`, `isAdEnabled`,
   `requestAd({placementId})`, `getVersion`, `getConfig`, `getProfile`, `getBalance().balance_gems|balance_coins`,
   `getLocale`, `showSharing`, `getPromoCode`, `getShopItems`, `getPurchasedShopItems`, `openPurchaseConfirmModal(item, rect)`,
@@ -60,8 +67,9 @@ property name contains a Cyrillic "с"), `InvoiceResponse{invoice_link}`, `Achie
   Consumers on the bare git URL get `main` HEAD.
 
 ## Gotchas
-- One `TaskCompletionSource` per API in `Internal.cs`: overlapping calls to the same method overwrite the pending
-  task (the first awaiter never completes).
+- Before 1.7.1 there was one `TaskCompletionSource` per API and no failure path: an overlapping call of the same
+  method left the first awaiter waiting forever, and a rejected request answered nothing. A game built on an
+  older package keeps that until it is rebuilt.
 - `openPurchaseConfirmModal` returns the plain string `item not found` (not JSON) when the id is unknown;
   `JsonUtility.FromJson` on it yields a default object. `getValueSync` returns `""` for missing keys.
 - Ad callbacks must be static because they are passed as raw function pointers to JS.

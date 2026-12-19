@@ -262,7 +262,7 @@ namespace Orbit
         /// <summary>
         /// Retrieves the configuration for loaded game
         /// </summary>
-        /// <returns>The configuration of game.</returns>
+        /// <returns>The configuration of game, or null when the page's request failed.</returns>
         public static async Task<GameConfig> GetConfig() => JsonUtility.FromJson<GameConfig>(await Internal.getConfigAsync());
         
         #endregion
@@ -272,7 +272,7 @@ namespace Orbit
         /// <summary>
         /// Retrieves the user's profile.
         /// </summary>
-        /// <returns>The user's profile.</returns>
+        /// <returns>The user's profile, or null when the page's request failed.</returns>
         public static async Task<UserProfile> GetProfile() => JsonUtility.FromJson<UserProfile>(await Internal.getProfileAsync());
 
         /// <summary>
@@ -284,7 +284,7 @@ namespace Orbit
         /// <summary>
         /// Retrieves the user's gems (for IAPs) balance.
         /// </summary>
-        /// <returns>The balance as a string.</returns>
+        /// <returns>The balance, or 0 when the page's request failed.</returns>
         public static async Task<ulong> GetBalanceGems()
         {
             ulong.TryParse(await Internal.getBalanceGemsAsync(), out var result);
@@ -294,7 +294,7 @@ namespace Orbit
         /// <summary>
         /// Retrieves the user's coins balance.
         /// </summary>
-        /// <returns>The balance as a string.</returns>
+        /// <returns>The balance, or 0 when the page's request failed.</returns>
         public static async Task<ulong> GetBalanceCoins()
         {
             ulong.TryParse(await Internal.getBalanceCoinsAsync(), out var result);

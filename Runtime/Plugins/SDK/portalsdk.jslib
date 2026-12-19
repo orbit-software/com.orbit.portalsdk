@@ -1,5 +1,42 @@
 var LIB = {
-  
+
+  //----------------------------------------
+  //-- Answers
+  //----------------------------------------
+
+  // Every call that takes a callback is answered once, in call order per method, a failed one
+  // too. Internal.cs keeps a queue of the calls of each method still waiting and answers the
+  // oldest, so a call never takes another's answer and none waits forever: before, a second call
+  // replaced the first's completion and a rejected promise called nothing back.
+  $PortalBridge: {
+    chains: {},
+
+    // start() calls the SDK now, so the request leaves at once; only the answers wait their turn.
+    answerInOrder: function(method, start, answer) {
+      var result = new Promise(function(resolve) { resolve(start()); });
+      var previous = PortalBridge.chains[method] || Promise.resolve();
+      var answered = previous.then(function() {
+        return result.then(
+          function(value) { answer(value, true); },
+          function(error) {
+            console.warn('[PortalSDK] ' + method + ' failed', error);
+            answer(null, false);
+          });
+      });
+      // An answer that throws must not stop the answers after it.
+      PortalBridge.chains[method] = answered.catch(function() {});
+    },
+
+    // A UTF-8 copy for Unity, or 0 (null in C#) for no string.
+    string: function(str) {
+      if (str === null || str === undefined) return 0;
+      var bufferSize = lengthBytesUTF8(str) + 1;
+      var buffer = _malloc(bufferSize);
+      stringToUTF8(str, buffer, bufferSize);
+      return buffer;
+    },
+  },
+
   //----------------------------------------
   //-- Startup Events
   //----------------------------------------
@@ -13,9 +50,8 @@ var LIB = {
   //----------------------------------------
   
   isAdEnabled: function(cb) {
-    window.PortalSDK.isAdEnabled().then(response => {
-        dynCall_vi(cb, response);
-    });
+    PortalBridge.answerInOrder('isAdEnabled', function() { return window.PortalSDK.isAdEnabled(); },
+      function(response) { dynCall_vi(cb, response === true); });
   },
   isAdRunning: function() {
     console.log('[PortalSDK] isAdRunning obsolete');
@@ -26,15 +62,15 @@ var LIB = {
   },
   requestAd: function(placement, cb) {
     var placementId = UTF8ToString(placement);
-    window.PortalSDK.requestAd(placementId ? { placementId: placementId } : {}).then(response => {
-        dynCall_vi(cb, response);
-    });
+    PortalBridge.answerInOrder('requestAd',
+      function() { return window.PortalSDK.requestAd(placementId ? { placementId: placementId } : {}); },
+      function(response) { dynCall_vi(cb, response === true); });
   },
   requestRewardAd: function(placement, cb) {
     var placementId = UTF8ToString(placement);
-    window.PortalSDK.requestRewardAd(placementId ? { placementId: placementId } : {}).then(response => {
-        dynCall_vi(cb, response);
-    });
+    PortalBridge.answerInOrder('requestRewardAd',
+      function() { return window.PortalSDK.requestRewardAd(placementId ? { placementId: placementId } : {}); },
+      function(response) { dynCall_vi(cb, response === true); });
   },
   
   
@@ -57,15 +93,8 @@ var LIB = {
   //----------------------------------------
   
   getConfig: function(cb) {
-    window.PortalSDK.getConfig().then(response => {
-      var str = JSON.stringify(response)
-        
-      var bufferSize = lengthBytesUTF8(str) + 1;
-      var buffer = _malloc(bufferSize);
-      stringToUTF8(str, buffer, bufferSize);
-        
-      dynCall_vi(cb, buffer);
-    });
+    PortalBridge.answerInOrder('getConfig', function() { return window.PortalSDK.getConfig(); },
+      function(response, ok) { dynCall_vi(cb, PortalBridge.string(ok ? JSON.stringify(response) : null)); });
   },
     
    
@@ -74,52 +103,23 @@ var LIB = {
   //----------------------------------------
   
   getProfile: function(cb) {
-    window.PortalSDK.getProfile().then(response => {
-      
-      var str = JSON.stringify(response)
-      
-      var bufferSize = lengthBytesUTF8(str) + 1;
-      var buffer = _malloc(bufferSize);
-      stringToUTF8(str, buffer, bufferSize);
-      
-      dynCall_vi(cb, buffer);
-    });
+    PortalBridge.answerInOrder('getProfile', function() { return window.PortalSDK.getProfile(); },
+      function(response, ok) { dynCall_vi(cb, PortalBridge.string(ok ? JSON.stringify(response) : null)); });
   },
     
   getBalance: function(cb) {
-    window.PortalSDK.getBalance().then(response => {
-       var str = response.balance_gems.toString()
-       
-       var bufferSize = lengthBytesUTF8(str) + 1;
-       var buffer = _malloc(bufferSize);
-       stringToUTF8(str, buffer, bufferSize);
-       
-       dynCall_vi(cb, buffer);
-    });
+    PortalBridge.answerInOrder('getBalance', function() { return window.PortalSDK.getBalance(); },
+      function(response, ok) { dynCall_vi(cb, PortalBridge.string(ok ? String(response.balance_gems) : null)); });
   },
-  
+
   getBalanceGems: function(cb) {
-      window.PortalSDK.getBalance().then(response => {
-         var str = response.balance_gems.toString()
-         
-         var bufferSize = lengthBytesUTF8(str) + 1;
-         var buffer = _malloc(bufferSize);
-         stringToUTF8(str, buffer, bufferSize);
-         
-         dynCall_vi(cb, buffer);
-      });
+    PortalBridge.answerInOrder('getBalanceGems', function() { return window.PortalSDK.getBalance(); },
+      function(response, ok) { dynCall_vi(cb, PortalBridge.string(ok ? String(response.balance_gems) : null)); });
   },
-  
+
   getBalanceCoins: function(cb) {
-      window.PortalSDK.getBalance().then(response => {
-         var str = response.balance_coins.toString()
-         
-         var bufferSize = lengthBytesUTF8(str) + 1;
-         var buffer = _malloc(bufferSize);
-         stringToUTF8(str, buffer, bufferSize);
-         
-         dynCall_vi(cb, buffer);
-      });
+    PortalBridge.answerInOrder('getBalanceCoins', function() { return window.PortalSDK.getBalance(); },
+      function(response, ok) { dynCall_vi(cb, PortalBridge.string(ok ? String(response.balance_coins) : null)); });
   },
 
   getLocale: function() {  
@@ -175,82 +175,36 @@ var LIB = {
   //----------------------------------------
   
   openPurchaseConfirmModal: function(itemId, useRect, x, y, width, height, cb) {
-    window.PortalSDK.getShopItems().then(response => {
-    
-      const item = response.find(item => item.id === itemId)
-      
-      if(!item) {
-          const str = 'item not found';
-                   
-          const bufferSize = lengthBytesUTF8(str) + 1;
-          const buffer = _malloc(bufferSize);
-          stringToUTF8(str, buffer, bufferSize);
-          
-          dynCall_vi(cb, buffer);
-          return;
-      }
-
-      
-      var rect = null;
-      
-      if(useRect) {
-        rect = { x, y, width, height }; 
-      } 
-   
-      window.PortalSDK.openPurchaseConfirmModal(item, rect).then(response => {
-           
-           var str;
-           try {
-            str = JSON.stringify(response);
-           }
-           catch(ex) {
-            str = "{ \"status\": " + "\"error\"" + "}";
-           }
-           
-           var bufferSize = lengthBytesUTF8(str) + 1;
-           var buffer = _malloc(bufferSize);
-           stringToUTF8(str, buffer, bufferSize);
-           
-           dynCall_vi(cb, buffer);
-        }).catch(response => {
-           const str = "{ \"status\": " + "\"error\"" + "}";
-                      
-           var bufferSize = lengthBytesUTF8(str) + 1;
-           var buffer = _malloc(bufferSize);
-           stringToUTF8(str, buffer, bufferSize);
-           
-           dynCall_vi(cb, buffer);
+    var rect = useRect ? { x: x, y: y, width: width, height: height } : null;
+    PortalBridge.answerInOrder('openPurchaseConfirmModal', function() {
+      return window.PortalSDK.getShopItems().then(function(items) {
+        var item = items.find(function(candidate) { return candidate.id === itemId; });
+        if (!item) return 'item not found';
+        return window.PortalSDK.openPurchaseConfirmModal(item, rect).then(function(response) {
+          try {
+            return JSON.stringify(response);
+          } catch (ex) {
+            return '{ "status": "error" }';
+          }
         });
- 
-    })  
+      });
+    }, function(response, ok) {
+      dynCall_vi(cb, PortalBridge.string(ok ? response : '{ "status": "error" }'));
+    });
   },
 
   getShopItems: function(cb) {
-      window.PortalSDK.getShopItems().then(response => {
-         
-          var str = "{ \"items\": " + JSON.stringify(response) + "}";
-          
-          var bufferSize = lengthBytesUTF8(str) + 1;
-          var buffer = _malloc(bufferSize);
-          stringToUTF8(str, buffer, bufferSize);
-          
-          dynCall_vi(cb, buffer);
+    PortalBridge.answerInOrder('getShopItems', function() { return window.PortalSDK.getShopItems(); },
+      function(response, ok) {
+        dynCall_vi(cb, PortalBridge.string(ok ? '{ "items": ' + JSON.stringify(response) + '}' : null));
       });
   },
-    
+
   getPurchasedShopItems: function(cb) {
-      window.PortalSDK.getPurchasedShopItems().then(response => {
-          
-          var str = JSON.stringify(response);
-          
-          var bufferSize = lengthBytesUTF8(str) + 1;
-          var buffer = _malloc(bufferSize);
-          stringToUTF8(str, buffer, bufferSize);
-          
-          dynCall_vi(cb, buffer);
-      });
+    PortalBridge.answerInOrder('getPurchasedShopItems',
+      function() { return window.PortalSDK.getPurchasedShopItems(); },
+      function(response, ok) { dynCall_vi(cb, PortalBridge.string(ok ? JSON.stringify(response) : null)); });
   },
-    
 
   //----------------------------------------
   //-- Cloud Saves
@@ -283,25 +237,11 @@ var LIB = {
   },
 
   getValue: function(key, cb) {
-    window.PortalSDK.getValue(UTF8ToString(key)).then(response => {
-        var str = response;
-                  
-        var bufferSize = lengthBytesUTF8(str) + 1;
-        var buffer = _malloc(bufferSize);
-        stringToUTF8(str, buffer, bufferSize);
-        
-        dynCall_vi(cb, buffer);
-    }).catch(response => {
-        var str = "";
-                  
-        var bufferSize = lengthBytesUTF8(str) + 1;
-        var buffer = _malloc(bufferSize);
-        stringToUTF8(str, buffer, bufferSize);
-        
-        dynCall_vi(cb, buffer);
-    });
+    var name = UTF8ToString(key);
+    PortalBridge.answerInOrder('getValue', function() { return window.PortalSDK.getValue(name); },
+      function(response, ok) { dynCall_vi(cb, PortalBridge.string(ok && response ? response : '')); });
   },
-  
+
   //----------------------------------------
   //-- Ad Callbacks
   //----------------------------------------
@@ -329,4 +269,5 @@ var LIB = {
  
 }
 
+autoAddDeps(LIB, '$PortalBridge');
 mergeInto(LibraryManager.library, LIB);

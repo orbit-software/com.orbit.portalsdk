@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 using AOT;
@@ -13,6 +14,28 @@ namespace Orbit
         [SuppressMessage("ReSharper", "InconsistentNaming")]
         private static class Internal
         {
+            /// <summary>
+            /// The calls of one method still waiting for the page's answer, oldest first. The bridge
+            /// (portalsdk.jslib) answers every call, in call order, a failed one too, so a call never
+            /// takes another's answer and none waits forever when two overlap.
+            /// </summary>
+            private sealed class Pending<T>
+            {
+                private readonly Queue<TaskCompletionSource<T>> waiting = new Queue<TaskCompletionSource<T>>();
+
+                public Task<T> Add()
+                {
+                    var call = new TaskCompletionSource<T>();
+                    waiting.Enqueue(call);
+                    return call.Task;
+                }
+
+                public void Answer(T value)
+                {
+                    if (waiting.Count > 0) waiting.Dequeue().TrySetResult(value);
+                }
+            }
+
             
             #region Startup Events
         
@@ -31,8 +54,8 @@ namespace Orbit
             
             #region API Method: isAdEnabled
             
-            private static TaskCompletionSource<bool> isAdEnabledCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void isAdEnabledCallback(bool val) => isAdEnabledCS.TrySetResult(val);
+            private static readonly Pending<bool> isAdEnabledCalls = new Pending<bool>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void isAdEnabledCallback(bool val) => isAdEnabledCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void isAdEnabled(Action<bool> callback);
@@ -42,9 +65,9 @@ namespace Orbit
 
             public static Task<bool> isAdEnabledAsync()
             {
-                isAdEnabledCS = new TaskCompletionSource<bool>();
+                var answer = isAdEnabledCalls.Add();
                 isAdEnabled(isAdEnabledCallback);
-                return isAdEnabledCS.Task;
+                return answer;
             }
             #endregion
             
@@ -66,8 +89,8 @@ namespace Orbit
             
             #region API Method: requestAd
 
-            private static TaskCompletionSource<bool> requestAdCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void requestAdCallback(bool val) => requestAdCS.TrySetResult(val);
+            private static readonly Pending<bool> requestAdCalls = new Pending<bool>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void requestAdCallback(bool val) => requestAdCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void requestAd(string placement, Action<bool> callback);
@@ -76,17 +99,17 @@ namespace Orbit
 #endif
             public static Task<bool> requestAdAsync(string placement)
             {
-                requestAdCS = new TaskCompletionSource<bool>();
+                var answer = requestAdCalls.Add();
                 requestAd(placement, requestAdCallback);
-                return requestAdCS.Task;
+                return answer;
             }
 
             #endregion
 
             #region API Method: requestRewardAd
 
-            private static TaskCompletionSource<bool> requestRewardAdCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void requestRewardAdCallback(bool val) => requestRewardAdCS.TrySetResult(val);
+            private static readonly Pending<bool> requestRewardAdCalls = new Pending<bool>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void requestRewardAdCallback(bool val) => requestRewardAdCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void requestRewardAd(string placement, Action<bool> callback);
@@ -95,9 +118,9 @@ namespace Orbit
 #endif
             public static Task<bool> requestRewardAdAsync(string placement)
             {
-                requestRewardAdCS = new TaskCompletionSource<bool>();
+                var answer = requestRewardAdCalls.Add();
                 requestRewardAd(placement, requestRewardAdCallback);
-                return requestRewardAdCS.Task;
+                return answer;
             }
 
             #endregion
@@ -120,8 +143,8 @@ namespace Orbit
             
             #region API Method: getConfig
             
-            private static TaskCompletionSource<string> getConfigCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void getConfigCallback(string val) => getConfigCS.TrySetResult(val);
+            private static readonly Pending<string> getConfigCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void getConfigCallback(string val) => getConfigCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void getConfig(Action<string> callback);
@@ -131,9 +154,9 @@ namespace Orbit
 
             public static Task<string> getConfigAsync()
             {
-                getConfigCS = new TaskCompletionSource<string>();
+                var answer = getConfigCalls.Add();
                 getConfig(getConfigCallback);
-                return getConfigCS.Task;
+                return answer;
             }
             #endregion
             
@@ -143,8 +166,8 @@ namespace Orbit
             
             #region API Method: getProfile
             
-            private static TaskCompletionSource<string> getProfileCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void getProfileCallback(string val) => getProfileCS.TrySetResult(val);
+            private static readonly Pending<string> getProfileCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void getProfileCallback(string val) => getProfileCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void getProfile(Action<string> callback);
@@ -154,16 +177,16 @@ namespace Orbit
 
             public static Task<string> getProfileAsync()
             {
-                getProfileCS = new TaskCompletionSource<string>();
+                var answer = getProfileCalls.Add();
                 getProfile(getProfileCallback);
-                return getProfileCS.Task;
+                return answer;
             }
             #endregion
             
             #region API Method: getBalanceGems
             
-            private static TaskCompletionSource<string> getBalanceGemsCS;
-            [MonoPInvokeCallback(typeof(Action<string>))] private static void getBalanceGemsCallback(string val) => getBalanceGemsCS.TrySetResult(val);
+            private static readonly Pending<string> getBalanceGemsCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<string>))] private static void getBalanceGemsCallback(string val) => getBalanceGemsCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void getBalanceGems(Action<string> callback);
@@ -173,16 +196,16 @@ namespace Orbit
 
             public static Task<string> getBalanceGemsAsync()
             {
-                getBalanceGemsCS = new TaskCompletionSource<string>();
+                var answer = getBalanceGemsCalls.Add();
                 getBalanceGems(getBalanceGemsCallback);
-                return getBalanceGemsCS.Task;
+                return answer;
             }
             #endregion
             
             #region API Method: getBalanceCoins
             
-            private static TaskCompletionSource<string> getBalanceCoinsCS;
-            [MonoPInvokeCallback(typeof(Action<string>))] private static void getBalanceCoinsCallback(string val) => getBalanceCoinsCS.TrySetResult(val);
+            private static readonly Pending<string> getBalanceCoinsCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<string>))] private static void getBalanceCoinsCallback(string val) => getBalanceCoinsCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void getBalanceCoins(Action<string> callback);
@@ -192,9 +215,9 @@ namespace Orbit
 
             public static Task<string> getBalanceCoinsAsync()
             {
-                getBalanceCoinsCS = new TaskCompletionSource<string>();
+                var answer = getBalanceCoinsCalls.Add();
                 getBalanceCoins(getBalanceCoinsCallback);
-                return getBalanceCoinsCS.Task;
+                return answer;
             }
             #endregion
             
@@ -259,8 +282,8 @@ namespace Orbit
             
             #region API Method: getPurchasedShopItems
             
-            private static TaskCompletionSource<string> getPurchasedShopItemsCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void getPurchasedShopItemsCallback(string val) => getPurchasedShopItemsCS.TrySetResult(val);
+            private static readonly Pending<string> getPurchasedShopItemsCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void getPurchasedShopItemsCallback(string val) => getPurchasedShopItemsCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void getPurchasedShopItems(Action<string> callback);
@@ -270,16 +293,16 @@ namespace Orbit
 
             public static Task<string> getPurchasedShopItemsAsync()
             {
-                getPurchasedShopItemsCS = new TaskCompletionSource<string>();
+                var answer = getPurchasedShopItemsCalls.Add();
                 getPurchasedShopItems(getPurchasedShopItemsCallback);
-                return getPurchasedShopItemsCS.Task;
+                return answer;
             }
             #endregion
             
             #region API Method: getShopItems
             
-            private static TaskCompletionSource<string> getShopItemsCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void getShopItemsCallback(string val) => getShopItemsCS.TrySetResult(val);
+            private static readonly Pending<string> getShopItemsCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void getShopItemsCallback(string val) => getShopItemsCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void getShopItems(Action<string> callback);
@@ -289,17 +312,17 @@ namespace Orbit
 
             public static Task<string> getShopItemsAsync()
             {
-                getShopItemsCS = new TaskCompletionSource<string>();
+                var answer = getShopItemsCalls.Add();
                 getShopItems(getShopItemsCallback);
-                return getShopItemsCS.Task;
+                return answer;
             }
             
             #endregion
             
             #region API Method: openPurchaseConfirmModal
             
-            private static TaskCompletionSource<string> openPurchaseConfirmModalCS;
-            [MonoPInvokeCallback(typeof(Action<int>))] private static void openPurchaseConfirmModalCallback(string val) => openPurchaseConfirmModalCS.TrySetResult(val);
+            private static readonly Pending<string> openPurchaseConfirmModalCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<int>))] private static void openPurchaseConfirmModalCallback(string val) => openPurchaseConfirmModalCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void openPurchaseConfirmModal(int itemId,  bool useRect, int x, int y, int width, int height, Action<string> callback);
@@ -309,9 +332,9 @@ namespace Orbit
 
             public static Task<string> openPurchaseConfirmModalAsync(int itemId, bool useRect, int x, int y, int width, int height)
             {
-                openPurchaseConfirmModalCS = new TaskCompletionSource<string>();
+                var answer = openPurchaseConfirmModalCalls.Add();
                 openPurchaseConfirmModal(itemId, useRect, x, y, width, height, openPurchaseConfirmModalCallback);
-                return openPurchaseConfirmModalCS.Task;
+                return answer;
             }
             #endregion
 
@@ -354,8 +377,8 @@ namespace Orbit
             
             #region API Method: getValue
             
-            private static TaskCompletionSource<string> getValueCS;
-            [MonoPInvokeCallback(typeof(Action<string>))] private static void getValueCallback(string val) => getValueCS.TrySetResult(val);
+            private static readonly Pending<string> getValueCalls = new Pending<string>();
+            [MonoPInvokeCallback(typeof(Action<string>))] private static void getValueCallback(string val) => getValueCalls.Answer(val);
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             [DllImport("__Internal")] public static extern void getValue(string key, Action<string> callback);
@@ -365,9 +388,9 @@ namespace Orbit
 
             public static Task<string> getValueAsync(string key)
             {
-                getValueCS = new TaskCompletionSource<string>();
+                var answer = getValueCalls.Add();
                 getValue(key, getValueCallback);
-                return getValueCS.Task;
+                return answer;
             }
             #endregion
             
